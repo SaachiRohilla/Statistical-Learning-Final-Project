@@ -1,0 +1,49 @@
+QUESTION 1: RANDOM FOREST vs. LASSO (same 5 folds)
+
+model          Random forest  Lasso logistic
+auc_mean                0.87           0.874
+log_loss_mean          0.376           0.369
+brier_mean             0.118           0.117
+accuracy_mean          0.833           0.834
+auc_sd                 0.009           0.011
+log_loss_sd            0.009           0.013
+brier_sd               0.003           0.004
+accuracy_sd             0.01           0.006
+
+Settings chosen per fold (out-of-bag log loss):
+ fold  min_samples_leaf max_features  oob_log_loss
+    1                 5         sqrt        0.3730
+    2                 5         sqrt        0.3810
+    3                 5         sqrt        0.3764
+    4                 5         sqrt        0.3761
+    5                 5         sqrt        0.3747
+
+Full-data forest: min leaf 5, features per split sqrt, 500 trees.
+
+Permutation importance (drop in held-out AUC):
+    type                    name  auc_drop     sd
+   group     Academics & ability    0.2178 0.0155
+   group       Family background    0.0496 0.0021
+   group        Peers & behavior    0.0052 0.0008
+   group Demographics & location    0.0023 0.0009
+   group          School climate    0.0003 0.0006
+variable                     gpa    0.0231 0.0036
+variable            asvab_mv_pct    0.0205 0.0025
+variable                  hsprog    0.0170 0.0027
+variable               grades8th    0.0163 0.0022
+variable       mother_educ_years    0.0073 0.0015
+variable       father_educ_years    0.0055 0.0025
+variable              log_parinc    0.0053 0.0016
+variable                  delinq    0.0029 0.0008
+variable                  intact    0.0020 0.0005
+variable       peers_college_ord    0.0014 0.0007
+variable            region_age17    0.0012 0.0006
+variable                     sex    0.0010 0.0005
+variable      res_children_age17    0.0007 0.0001
+variable                   sibsz    0.0002 0.0006
+variable                    race    0.0001 0.0007
+variable                 tchgood    0.0001 0.0003
+variable       urban_rural_age17    0.0001 0.0003
+variable                 schsafe    0.0001 0.0004
+variable           married_age17    0.0000 0.0000
+variable                   age97   -0.0000 0.0005

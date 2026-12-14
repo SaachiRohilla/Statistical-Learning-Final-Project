@@ -1,0 +1,26 @@
+type,name,auc_drop,sd
+group,Academics & ability,0.21776,0.01552
+group,Family background,0.04965,0.00207
+group,Peers & behavior,0.00521,0.00078
+group,Demographics & location,0.0023,0.00087
+group,School climate,0.00032,0.00059
+variable,gpa,0.02312,0.0036
+variable,asvab_mv_pct,0.02052,0.0025
+variable,hsprog,0.01697,0.00272
+variable,grades8th,0.01627,0.00217
+variable,mother_educ_years,0.00732,0.00155
+variable,father_educ_years,0.0055,0.00253
+variable,log_parinc,0.00531,0.00162
+variable,delinq,0.0029,0.00081
+variable,intact,0.00198,0.00053
+variable,peers_college_ord,0.00141,0.00065
+variable,region_age17,0.00116,0.00065
+variable,sex,0.00099,0.00055
+variable,res_children_age17,0.00074,0.00015
+variable,sibsz,0.00021,0.00061
+variable,race,0.00015,0.00066
+variable,tchgood,0.00015,0.00031
+variable,urban_rural_age17,0.00014,0.00029
+variable,schsafe,0.00011,0.00039
+variable,married_age17,0.0,1e-05
+variable,age97,-3e-05,0.00046

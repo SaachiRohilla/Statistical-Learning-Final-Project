@@ -1,0 +1,3 @@
+model,auc_mean,log_loss_mean,brier_mean,accuracy_mean,auc_sd,log_loss_sd,brier_sd,accuracy_sd
+Random forest,0.8701,0.3758,0.1183,0.8332,0.0093,0.0085,0.0029,0.0101
+Lasso logistic,0.8738,0.3691,0.1167,0.8336,0.0115,0.013,0.0038,0.0059
