@@ -1,0 +1,86 @@
+PART 2: COLLEGE COMPLETION AND UNEMPLOYMENT
+===========================================
+
+Question
+--------
+Do people who complete college by age 25 spend a smaller percentage of their
+observed weeks unemployed?
+
+
+GRAPH 1: OUTCOME DISTRIBUTION
+-----------------------------
+File: analysis_output/01_outcome_distribution.png
+
+This graph directly compares the unemployment records of the two groups.
+
+People who did not complete college were unemployed for about 5.6% of their
+observed weeks on average. People who completed college were unemployed for
+about 2.0% of their observed weeks.
+
+This first graph shows a clear difference, but it is only a basic comparison.
+The groups may also differ in grades, family income, parents' education, and
+other characteristics.
+
+
+GRAPH 2: PROPENSITY-SCORE OVERLAP
+---------------------------------
+File: analysis_output/02_propensity_overlap.png
+
+The model gave each person an estimated chance of completing college based on
+their background and school information.
+
+The graph shows that college completers usually had a higher predicted chance
+of completing college. Many non-completers had a very low predicted chance.
+There is some overlap in the middle, where we can find people from the two
+groups who had more similar starting characteristics.
+
+Because the groups are not completely alike, we should not rely only on the
+basic comparison in Graph 1.
+
+
+GRAPH 3: COVARIATE BALANCE
+--------------------------
+File: analysis_output/03_covariate_balance.png
+
+This graph checks whether the two groups are similar enough for a fairer
+comparison.
+
+The blue circles show the differences before statistical adjustment. Large
+differences existed in GPA, eighth-grade grades, ASVAB score, family income,
+and parents' education.
+
+The orange X marks show the differences after overlap weighting. Nearly all
+the orange marks are at zero, meaning that the adjusted groups are now very
+similar on the measured characteristics.
+
+
+GRAPH 4: MODEL ESTIMATES
+------------------------
+File: analysis_output/04_effect_estimates.png
+
+This graph compares the answers from four statistical methods. A value below
+zero means that college completion is connected with less unemployment.
+
+The basic comparison estimates 3.52 percentage points less unemployment.
+After accounting for the measured differences between the groups, the models
+estimate approximately 1.35 to 1.83 percentage points less unemployment.
+
+The horizontal lines show the reasonable range of values for each estimate
+(the 95% confidence interval). Every line remains below zero. Therefore, all
+four methods point toward lower unemployment for college completers.
+
+
+OVERALL CONCLUSION
+------------------
+After adjusting for measured background, family, and school characteristics,
+completing college by age 25 is associated with approximately 1.4 to 1.8
+percentage points fewer observed weeks of unemployment.
+
+This is evidence of a negative relationship between college completion and
+unemployment. However, the data are observational, so they cannot prove that
+college completion caused the reduction. There may be important differences
+between people that were not measured in the dataset.
+
+Before using causal language in the report, we should also confirm that the
+unemployment follow-up period begins after age 25. If it includes weeks from
+before college completion, the result must be described as an association.
