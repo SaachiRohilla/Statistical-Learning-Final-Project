@@ -1,0 +1,5 @@
+predictors,n_variables,auc_mean,auc_sd,log_loss_mean
+Demographics,3,0.6494,0.0114,0.5297
++ Family background,10,0.7722,0.0075,0.4655
++ School & ability,16,0.8689,0.0117,0.3744
++ Peers & behavior,20,0.8736,0.0119,0.3692
