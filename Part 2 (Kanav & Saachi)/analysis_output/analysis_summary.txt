@@ -12,11 +12,20 @@ compcoll_age25
 1                1858 0.0204  0.0000
 
 Effect estimates (negative favors college completion)
-                      method  estimate  std_error    ci_low   ci_high  p_two_sided  p_negative_one_sided    n
-            Crude difference -0.035192   0.001683 -0.038491 -0.031893     0.000000              0.000000 7426
-          Adjusted OLS (HC3) -0.013460   0.002206 -0.017784 -0.009135     0.000000              0.000000 7426
-Propensity overlap weighting -0.015398   0.002259 -0.019826 -0.010970     0.000000              0.000000 7426
-           Cross-fitted AIPW -0.018251   0.002876 -0.023887 -0.012614     0.000000              0.000000 7426
+                       method  estimate  std_error    ci_low   ci_high  p_two_sided  p_negative_one_sided    n
+             Crude difference -0.035192   0.001683 -0.038491 -0.031893     0.000000              0.000000 7426
+Linear regression (bootstrap) -0.013460   0.002159 -0.017461 -0.009273     0.000000              0.000000 7426
+ Propensity overlap weighting -0.015398   0.002259 -0.019826 -0.010970     0.000000              0.000000 7426
+
+Logistic regression for any unemployment
+Adjusted probability without college completion: 65.4%
+Adjusted probability with college completion: 55.9%
+Adjusted probability difference: -9.5% (95% bootstrap interval -12.5% to -6.1%)
+
+Random-forest sensitivity analysis
+Predicted mean without college completion: 5.05%
+Predicted mean with college completion: 3.47%
+Predicted difference: -1.59%
 
 Diagnostics
 Estimated propensity range: 0.000 to 0.983
@@ -27,7 +36,8 @@ Interpretation cautions
 - This is observational data. A causal interpretation requires no important unmeasured confounding, positivity, consistency, and correct timing.
 - Confirm that the unemployment follow-up window begins after age 25. If it includes weeks before college completion, temporal ordering is violated and the estimates should be described as associations rather than effects.
 - All adjustment variables were selected as plausibly pre-college covariates.
-- The outcome is zero-heavy and observed over unequal numbers of weeks; HC3 robust uncertainty and propensity-based sensitivity models are reported.
-- Overlap weighting targets respondents with comparable probabilities of college completion, not the full population. AIPW targets the full sample and clips propensity scores to [0.05, 0.95] for stability.
+- The outcome is zero-heavy and observed over unequal numbers of weeks; bootstrap uncertainty and propensity-based sensitivity models are reported.
+- Overlap weighting targets respondents with comparable probabilities of college completion, not the full population.
+- Random forests are predictive models, not automatic causal estimators. That analysis is included only as a nonlinear sensitivity check.
 - Missing covariates are imputed within each model; missing-outcome rows are excluded. Attrition may bias results if outcome missingness is informative.
 - A negative estimate is evidence of lower unemployment under the assumptions; it is not proof that college completion caused the difference.

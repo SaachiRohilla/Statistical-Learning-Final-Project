@@ -26,10 +26,10 @@ import seaborn as sns
 import statsmodels.api as sm
 from scipy.linalg import qr
 from scipy.stats import norm
-from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -168,48 +168,116 @@ def standardized_differences(
     )
 
 
-def cross_fitted_aipw(
-    x: pd.DataFrame,
+def bootstrap_linear_effect(
+    design: np.ndarray,
+    outcome: np.ndarray,
+    seed: int,
+    repetitions: int = 400,
+) -> np.ndarray:
+    """Bootstrap the adjusted college coefficient from linear regression."""
+    rng = np.random.default_rng(seed)
+    effects = np.empty(repetitions)
+    for iteration in range(repetitions):
+        sample = rng.integers(0, len(outcome), len(outcome))
+        coefficients = np.linalg.lstsq(
+            design[sample], outcome[sample], rcond=None
+        )[0]
+        effects[iteration] = coefficients[1]
+    return effects
+
+
+def logistic_any_unemployment(
+    x_cov: np.ndarray,
     treatment: np.ndarray,
     outcome: np.ndarray,
     seed: int,
-) -> tuple[float, float]:
+    repetitions: int = 150,
+) -> dict[str, float | np.ndarray]:
+    """Fit logistic regression for whether any unemployment was observed."""
+    any_unemployment = (outcome > 0).astype(int)
+    design = np.column_stack([treatment, x_cov])
+    design0 = design.copy()
+    design1 = design.copy()
+    design0[:, 0] = 0
+    design1[:, 0] = 1
+
+    model = LogisticRegression(max_iter=3000)
+    model.fit(design, any_unemployment)
+    adjusted0 = float(model.predict_proba(design0)[:, 1].mean())
+    adjusted1 = float(model.predict_proba(design1)[:, 1].mean())
+
+    rng = np.random.default_rng(seed + 1)
+    boot0 = np.empty(repetitions)
+    boot1 = np.empty(repetitions)
+    for iteration in range(repetitions):
+        sample = rng.integers(0, len(outcome), len(outcome))
+        boot_model = LogisticRegression(max_iter=1000)
+        boot_model.fit(design[sample], any_unemployment[sample])
+        boot0[iteration] = boot_model.predict_proba(design0)[:, 1].mean()
+        boot1[iteration] = boot_model.predict_proba(design1)[:, 1].mean()
+
+    return {
+        "observed0": float(any_unemployment[treatment == 0].mean()),
+        "observed1": float(any_unemployment[treatment == 1].mean()),
+        "adjusted0": adjusted0,
+        "adjusted1": adjusted1,
+        "boot0": boot0,
+        "boot1": boot1,
+        "effect": adjusted1 - adjusted0,
+        "effect_ci_low": float(np.quantile(boot1 - boot0, 0.025)),
+        "effect_ci_high": float(np.quantile(boot1 - boot0, 0.975)),
+    }
+
+
+def random_forest_g_computation(
+    x_cov: np.ndarray,
+    treatment: np.ndarray,
+    outcome: np.ndarray,
+    seed: int,
+) -> dict[str, float | np.ndarray]:
+    """Cross-fitted random-forest predictions under both college statuses."""
     splitter = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
-    propensity = np.empty(len(outcome))
-    mu1 = np.empty(len(outcome))
-    mu0 = np.empty(len(outcome))
+    predicted0 = np.empty(len(outcome))
+    predicted1 = np.empty(len(outcome))
+    design = np.column_stack([treatment, x_cov])
 
-    for train, test in splitter.split(x, treatment):
-        prep = make_preprocessor()
-        x_train = prep.fit_transform(x.iloc[train])
-        x_test = prep.transform(x.iloc[test])
-
-        ps_model = LogisticRegression(max_iter=3000)
-        ps_model.fit(x_train, treatment[train])
-        propensity[test] = ps_model.predict_proba(x_test)[:, 1]
-
-        model1 = Ridge(alpha=10.0).fit(
-            x_train[treatment[train] == 1], outcome[train][treatment[train] == 1]
+    for fold, (train, test) in enumerate(splitter.split(design, treatment)):
+        model = RandomForestRegressor(
+            n_estimators=250,
+            min_samples_leaf=25,
+            max_features=0.7,
+            n_jobs=1,
+            random_state=seed + fold,
         )
-        model0 = Ridge(alpha=10.0).fit(
-            x_train[treatment[train] == 0], outcome[train][treatment[train] == 0]
-        )
-        mu1[test] = model1.predict(x_test)
-        mu0[test] = model0.predict(x_test)
+        model.fit(design[train], outcome[train])
+        test0 = design[test].copy()
+        test1 = design[test].copy()
+        test0[:, 0] = 0
+        test1[:, 0] = 1
+        predicted0[test] = model.predict(test0)
+        predicted1[test] = model.predict(test1)
 
-    propensity = np.clip(propensity, 0.05, 0.95)
-    score = (
-        mu1
-        - mu0
-        + treatment * (outcome - mu1) / propensity
-        - (1 - treatment) * (outcome - mu0) / (1 - propensity)
-    )
-    return float(score.mean()), float(score.std(ddof=1) / np.sqrt(len(score)))
+    individual_effects = predicted1 - predicted0
+    return {
+        "predicted0": float(predicted0.mean()),
+        "predicted1": float(predicted1.mean()),
+        "effect": float(individual_effects.mean()),
+        "individual_effects": individual_effects,
+    }
 
 
 def fit_models(
     df: pd.DataFrame, seed: int
-) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray, list[str]]:
+) -> tuple[
+    pd.DataFrame,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    list[str],
+    np.ndarray,
+    dict[str, float | np.ndarray],
+    dict[str, float | np.ndarray],
+]:
     x_frame = df[COVARIATES]
     treatment = df[TREATMENT].astype(int).to_numpy()
     outcome = df[OUTCOME].to_numpy()
@@ -235,12 +303,18 @@ def fit_models(
     tolerance = np.finfo(float).eps * max(cov_residual.shape) * abs(r_matrix[0, 0])
     rank = int(np.sum(np.abs(np.diag(r_matrix)) > tolerance))
     design = np.column_stack([base, x_cov[:, np.sort(pivots[:rank])]])
-    ols = sm.OLS(outcome, design).fit(cov_type="HC3")
-    rows.append(
-        estimate_row(
-            "Adjusted OLS (HC3)", float(ols.params[1]), float(ols.bse[1]), n
-        )
+    ols = sm.OLS(outcome, design).fit()
+    bootstrap_effects = bootstrap_linear_effect(design, outcome, seed)
+    linear_row = estimate_row(
+        "Linear regression (bootstrap)",
+        float(ols.params[1]),
+        float(bootstrap_effects.std(ddof=1)),
+        n,
     )
+    linear_row["ci_low"], linear_row["ci_high"] = np.quantile(
+        bootstrap_effects, [0.025, 0.975]
+    )
+    rows.append(linear_row)
 
     ps_pipeline = Pipeline(
         [
@@ -263,10 +337,12 @@ def fit_models(
         )
     )
 
-    aipw_estimate, aipw_se = cross_fitted_aipw(
-        x_frame, treatment, outcome, seed
+    logistic_results = logistic_any_unemployment(
+        x_cov, treatment, outcome, seed
     )
-    rows.append(estimate_row("Cross-fitted AIPW", aipw_estimate, aipw_se, n))
+    forest_results = random_forest_g_computation(
+        x_cov, treatment, outcome, seed
+    )
 
     smd_before = standardized_differences(x_cov, treatment)
     smd_after = standardized_differences(
@@ -278,6 +354,9 @@ def fit_models(
         smd_before,
         smd_after,
         feature_names,
+        bootstrap_effects,
+        logistic_results,
+        forest_results,
     )
 
 
@@ -434,11 +513,120 @@ def plot_estimates(results: pd.DataFrame, output: Path) -> None:
     plt.close(fig)
 
 
+def plot_bootstrap(bootstrap_effects: np.ndarray, output: Path) -> None:
+    estimate = bootstrap_effects.mean()
+    ci_low, ci_high = np.quantile(bootstrap_effects, [0.025, 0.975])
+    fig, ax = plt.subplots(figsize=(8, 5))
+    sns.histplot(100 * bootstrap_effects, bins=30, color="#0072B2", ax=ax)
+    ax.axvline(100 * estimate, color="#D55E00", linewidth=2, label="Mean estimate")
+    ax.axvline(100 * ci_low, color="black", linestyle="--", label="95% interval")
+    ax.axvline(100 * ci_high, color="black", linestyle="--")
+    ax.axvline(0, color="grey", linewidth=1)
+    ax.set(
+        xlabel="Adjusted college coefficient (percentage points)",
+        ylabel="Number of bootstrap samples",
+        title="Bootstrap results for adjusted linear regression",
+    )
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(output, dpi=220, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_logistic_any(
+    results: dict[str, float | np.ndarray], output: Path
+) -> None:
+    labels = ["No college degree by 25", "Completed college by 25"]
+    adjusted = 100 * np.array([results["adjusted0"], results["adjusted1"]], dtype=float)
+    observed = 100 * np.array([results["observed0"], results["observed1"]], dtype=float)
+    boot0 = np.asarray(results["boot0"], dtype=float)
+    boot1 = np.asarray(results["boot1"], dtype=float)
+    intervals = 100 * np.array(
+        [
+            np.quantile(boot0, [0.025, 0.975]),
+            np.quantile(boot1, [0.025, 0.975]),
+        ]
+    )
+    errors = np.vstack([adjusted - intervals[:, 0], intervals[:, 1] - adjusted])
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    positions = np.arange(2)
+    ax.bar(
+        positions,
+        adjusted,
+        color=["#D55E00", "#0072B2"],
+        alpha=0.75,
+        label="Logistic-regression adjusted",
+    )
+    ax.errorbar(
+        positions,
+        adjusted,
+        yerr=errors,
+        fmt="none",
+        color="black",
+        capsize=5,
+    )
+    ax.scatter(
+        positions,
+        observed,
+        color="black",
+        marker="D",
+        s=45,
+        label="Observed",
+        zorder=3,
+    )
+    ax.set(
+        xticks=positions,
+        xticklabels=labels,
+        ylabel="Probability of any unemployment (%)",
+        title="Logistic regression: probability of any unemployment",
+        ylim=(0, 100),
+    )
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(output, dpi=220, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_random_forest(
+    results: dict[str, float | np.ndarray], output: Path
+) -> None:
+    labels = ["Set college completion to 0", "Set college completion to 1"]
+    predictions = 100 * np.array(
+        [results["predicted0"], results["predicted1"]], dtype=float
+    )
+    effect = 100 * float(results["effect"])
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    positions = np.arange(2)
+    ax.bar(positions, predictions, color=["#D55E00", "#0072B2"], alpha=0.75)
+    ax.set(
+        xticks=positions,
+        xticklabels=labels,
+        ylabel="Predicted observed weeks unemployed (%)",
+        title="Random-forest sensitivity analysis",
+        ylim=(0, predictions.max() * 1.25),
+    )
+    ax.text(
+        0.5,
+        0.95,
+        f"Predicted difference: {effect:.2f} percentage points",
+        ha="center",
+        va="top",
+        transform=ax.transAxes,
+    )
+    fig.tight_layout()
+    fig.savefig(output, dpi=220, bbox_inches="tight")
+    plt.close(fig)
+
+
 def write_summary(
     original: pd.DataFrame,
     analysis: pd.DataFrame,
     results: pd.DataFrame,
     propensity: np.ndarray,
+    logistic_results: dict[str, float | np.ndarray],
+    forest_results: dict[str, float | np.ndarray],
     output: Path,
 ) -> None:
     grouped = analysis.groupby(TREATMENT)[OUTCOME].agg(["count", "mean", "median"])
@@ -461,6 +649,24 @@ def write_summary(
         "Effect estimates (negative favors college completion)",
         results.to_string(index=False, float_format=lambda value: f"{value:.6f}"),
         "",
+        "Logistic regression for any unemployment",
+        f"Adjusted probability without college completion: "
+        f"{float(logistic_results['adjusted0']):.1%}",
+        f"Adjusted probability with college completion: "
+        f"{float(logistic_results['adjusted1']):.1%}",
+        f"Adjusted probability difference: "
+        f"{float(logistic_results['effect']):.1%} "
+        f"(95% bootstrap interval "
+        f"{float(logistic_results['effect_ci_low']):.1%} to "
+        f"{float(logistic_results['effect_ci_high']):.1%})",
+        "",
+        "Random-forest sensitivity analysis",
+        f"Predicted mean without college completion: "
+        f"{float(forest_results['predicted0']):.2%}",
+        f"Predicted mean with college completion: "
+        f"{float(forest_results['predicted1']):.2%}",
+        f"Predicted difference: {float(forest_results['effect']):.2%}",
+        "",
         "Diagnostics",
         f"Estimated propensity range: "
         f"{propensity.min():.3f} to {propensity.max():.3f}",
@@ -475,10 +681,11 @@ def write_summary(
         "the estimates should be described as associations rather than effects.",
         "- All adjustment variables were selected as plausibly pre-college covariates.",
         "- The outcome is zero-heavy and observed over unequal numbers of weeks; "
-        "HC3 robust uncertainty and propensity-based sensitivity models are reported.",
+        "bootstrap uncertainty and propensity-based sensitivity models are reported.",
         "- Overlap weighting targets respondents with comparable probabilities of "
-        "college completion, not the full population. AIPW targets the full sample "
-        "and clips propensity scores to [0.05, 0.95] for stability.",
+        "college completion, not the full population.",
+        "- Random forests are predictive models, not automatic causal estimators. "
+        "That analysis is included only as a nonlinear sensitivity check.",
         "- Missing covariates are imputed within each model; missing-outcome rows are "
         "excluded. Attrition may bias results if outcome missingness is informative.",
         "- A negative estimate is evidence of lower unemployment under the assumptions; "
@@ -498,7 +705,16 @@ def main() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=RuntimeWarning)
         warnings.simplefilter("ignore", category=FutureWarning)
-        results, propensity, before, after, names = fit_models(analysis, args.seed)
+        (
+            results,
+            propensity,
+            before,
+            after,
+            names,
+            bootstrap_effects,
+            logistic_results,
+            forest_results,
+        ) = fit_models(analysis, args.seed)
 
     results.to_csv(args.output_dir / "effect_estimates.csv", index=False)
     plot_outcome(analysis, args.output_dir / "01_outcome_distribution.png")
@@ -511,11 +727,25 @@ def main() -> None:
         before, after, names, args.output_dir / "03_covariate_balance.png"
     )
     plot_estimates(results, args.output_dir / "04_effect_estimates.png")
+    plot_bootstrap(
+        bootstrap_effects,
+        args.output_dir / "05_bootstrap_linear_regression.png",
+    )
+    plot_logistic_any(
+        logistic_results,
+        args.output_dir / "06_logistic_any_unemployment.png",
+    )
+    plot_random_forest(
+        forest_results,
+        args.output_dir / "07_random_forest_sensitivity.png",
+    )
     write_summary(
         original,
         analysis,
         results,
         propensity,
+        logistic_results,
+        forest_results,
         args.output_dir / "analysis_summary.txt",
     )
     print(results.to_string(index=False, float_format=lambda value: f"{value:.6f}"))
