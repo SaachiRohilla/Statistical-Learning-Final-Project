@@ -1,4 +1,4 @@
-"""Question 1, flexible-model half: random forest for college completion by 25.
+"""Question 1: random forest for college completion by 25.
 
 Uses the same data, predictors, imputation and cross-validation folds
 (cv_folds.csv) as the lasso logistic regression, so the two are comparable.

@@ -204,7 +204,7 @@ def clean_data(input_path, output_dir):
         "not working (unclear) and in active military. Blank when the employment history is missing. | "
         "This is the denominator of every prop_* column. It ranges from "
         f"{int(df['total_weeks'].min())} to {int(df['total_weeks'].max())} weeks, and {short_history} people "
-        "have under 104 weeks (2 years), so their proportions rest on little data. Q2 can filter or weight by it. |",
+        "have under 104 weeks (2 years), so their proportions rest on little data. It allows filtering or weighting in Q2. |",
         "| peers_college_ord | peers_aspiration_college | 0 = Almost none (<10%), 1 = About 25%, "
         "2 = About half (50%), 3 = About 75%, 4 = Almost all (>90%). Blank when the source is blank. | "
         "The source is ordered text, and a CSV loses that order. The number keeps it, so the variable can enter "
@@ -223,27 +223,27 @@ def clean_data(input_path, output_dir):
         "The script stops with an error if peers_aspiration_college or marstat_age17 contains a label "
         "the mappings above do not cover, so a changed source file cannot produce silent blanks.",
         "", "## Using the files", "",
-        "Use the master for college-completion analysis, restricting to observed college outcomes if necessary. "
-        "Use the unemployment sample for analyses requiring both outcomes. Predictors may still be missing.",
+        "The master file is used for the college-completion analysis. The unemployment sample is used for "
+        "analyses that need both outcomes. Predictors may still be missing in both files.",
         "",
-        "In models, use peers_college_ord and married_age17 rather than their text sources, and do not use both "
-        "versions of the same variable together. total_weeks describes the outcome window: it is not a "
+        "Models use peers_college_ord and married_age17 in place of their text sources, never both versions "
+        "of the same variable together. total_weeks describes the outcome window and is not a "
         "college-completion predictor.",
         "",
-        "Fit numeric imputation, category encoding, and scaling (when needed) inside a scikit-learn Pipeline "
-        "and cross-validation, using only each training fold. Do not fill the whole master with global means or medians.",
+        "Numeric imputation, category encoding and scaling (when needed) are fit inside a scikit-learn Pipeline "
+        "and cross-validation, using only each training fold, rather than filling the master file with global means or medians.",
         "",
-        "Exclude id, dob, total_weeks, and all employment week/proportion columns from the college-completion predictor set. "
-        "age97 provides the existing age measure. Choose unemployment adjustment variables based on timing and confounding, "
-        "not just predictive importance. Do not use other employment outcomes as adjustment variables.",
-        "", "## Issues requiring documentation", "",
+        "id, dob, total_weeks and all employment week/proportion columns are excluded from the college-completion predictors; "
+        "age97 is the age measure. Unemployment adjustment variables are chosen for timing and confounding, "
+        "not predictive importance, and other employment outcomes are not used as adjustment variables.",
+        "", "## Known limitations", "",
         f"Observed employment history ranges from {int(df['total_weeks'].min())} to "
         f"{int(df['total_weeks'].max())} weeks; {short_history} people have fewer than 104 weeks (2 years), "
-        "so their proportions are noisy. Consider filtering or weighting by total_weeks in Q2.",
+        "so their proportions are noisy. Filtering or weighting by total_weeks reduces their influence.",
         "",
         "The supplied CSV does not establish which years or ages the employment histories cover. "
         "The checked unemployment proportion uses all five recorded labor-status categories in its denominator; "
-        "it is not the conventional unemployed/(employed + unemployed) rate. Do not redefine it silently.",
+        "it is not the conventional unemployed/(employed + unemployed) rate. It is used as supplied.",
         "",
         "The supplied materials do not fully document the derivation of sibsz, coarse grade scores, "
         "or the college-completion indicator. Numeric consistency checks cannot verify their source construction. "
