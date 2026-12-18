@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Analyze college completion and subsequent unemployment in NLSY97 data.
-
-The estimand is the average difference in the proportion of observed weeks
-unemployed if everyone had versus had not completed college by age 25.
-Identification requires consistency, positivity, and no unmeasured confounding
-after adjustment for the pre-college covariates listed in COVARIATES.
-"""
 
 from __future__ import annotations
 
@@ -174,7 +167,7 @@ def bootstrap_linear_effect(
     seed: int,
     repetitions: int = 400,
 ) -> np.ndarray:
-    """Bootstrap the adjusted college coefficient from linear regression."""
+    # Bootstrap the college coefficient.
     rng = np.random.default_rng(seed)
     effects = np.empty(repetitions)
     for iteration in range(repetitions):
@@ -193,7 +186,7 @@ def logistic_any_unemployment(
     seed: int,
     repetitions: int = 150,
 ) -> dict[str, float | np.ndarray]:
-    """Fit logistic regression for whether any unemployment was observed."""
+    # Model whether any unemployment occurred.
     any_unemployment = (outcome > 0).astype(int)
     design = np.column_stack([treatment, x_cov])
     design0 = design.copy()
@@ -235,7 +228,7 @@ def random_forest_g_computation(
     outcome: np.ndarray,
     seed: int,
 ) -> dict[str, float | np.ndarray]:
-    """Cross-fitted random-forest predictions under both college statuses."""
+    # Get out-of-fold predictions for both groups.
     splitter = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
     predicted0 = np.empty(len(outcome))
     predicted1 = np.empty(len(outcome))
@@ -293,9 +286,7 @@ def fit_models(
     x_cov = preprocessor.fit_transform(x_frame)
     feature_names = preprocessor.get_feature_names_out().tolist()
 
-    # Keep intercept and treatment, then retain a full-rank subset of nuisance
-    # columns. Some survey response categories encode the same non-interview
-    # status and would otherwise make the OLS design exactly rank-deficient.
+    # Remove redundant columns before fitting OLS.
     base = np.column_stack([np.ones(n), treatment])
     base_q, _ = np.linalg.qr(base)
     cov_residual = x_cov - base_q @ (base_q.T @ x_cov)

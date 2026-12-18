@@ -1,12 +1,3 @@
-"""Clean the STAT486 NLSY97 course CSV without fitting models or imputing data.
-
-Requires: Python 3.9+, pandas, numpy (pip install pandas numpy).
-Run:
-    python clean_nlsy97.py "stat486_nlsy97_employment(1).csv" --output-dir cleaned
-
-Blank cells in the outputs represent missing values. The original is never edited.
-"""
-
 import argparse
 from pathlib import Path
 
@@ -50,7 +41,6 @@ INTEGER = ["id", "age97", "father_educ_years", "mother_educ_years", "sibsz",
 
 
 def require(condition, message):
-    """Stop on an unresolved issue rather than silently changing source values."""
     if not bool(condition):
         raise ValueError(message)
 
@@ -59,7 +49,7 @@ def clean_data(input_path, output_dir):
     input_path, output_dir = Path(input_path), Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Read as strings initially to preserve codes and detect unexpected entries.
+    # Load and check the columns.
     raw = pd.read_csv(input_path, dtype="string")
     raw.columns = raw.columns.str.strip()
     require(raw.columns.is_unique, "Duplicate column names require review.")
@@ -68,13 +58,10 @@ def clean_data(input_path, output_dir):
     before = raw.isna().sum()
     df = raw.rename(columns=COLUMN_NAMES).copy()
 
-    # Strip whitespace and treat empty strings as missing.
     for column in df:
         df[column] = df[column].str.strip().replace("", pd.NA)
 
-    # These are missing-response labels, not geographic categories.
-    # 'Outside U.S.' (8 people) is also set to missing: a category that small gives
-    # unstable estimates and can be absent from some cross-validation folds.
+    # Recode missing location responses.
     recoded = {}
     outside_us = int(df["region_age17"].str.casefold().eq("outside u.s.").sum())
     for column in ["region_age17", "urban_rural_age17"]:
@@ -83,7 +70,6 @@ def clean_data(input_path, output_dir):
         recoded[column] = int(mask.sum())
         df.loc[mask, column] = pd.NA
 
-    # No undocumented mappings, e.g. guessed numeric missing codes, are applied.
     numeric = [c for c in df if c not in CATEGORICAL + ["dob"]]
     for column in numeric:
         df[column] = pd.to_numeric(df[column], errors="raise")
@@ -110,11 +96,11 @@ def clean_data(input_path, output_dir):
     df["dob"] = pd.to_datetime(df["dob"], format="%Y-%m-%d", errors="raise")
     require(df["id"].notna().all(), "Missing IDs require review.")
     duplicate_rows = int(df.duplicated().sum())
-    df = df.drop_duplicates().copy()  # Only fully identical records are removed.
+    df = df.drop_duplicates().copy()
     require(not df["id"].duplicated().any(),
             "Conflicting records share an ID; do not discard them automatically.")
 
-    # Verify provided employment proportions rather than replacing them.
+    # Check the employment totals.
     labor_columns = WEEKS + PROPORTIONS
     complete = df[labor_columns].notna().all(axis=1)
     partial = df[labor_columns].notna().any(axis=1) & ~complete
@@ -129,11 +115,10 @@ def clean_data(input_path, output_dir):
                             df.loc[complete, prop].astype(float), atol=1e-10, rtol=0),
                 f"Inconsistent weeks and proportion: {prop}.")
 
-    # Total weeks observed, so Q2 can filter or weight by length of history.
     df["total_weeks"] = df[WEEKS].astype(float).sum(axis=1).where(complete).astype("Int64")
     short_history = int(df["total_weeks"].lt(104).sum())
 
-    # Keep the order of peer college aspirations as 0 (almost none) to 4 (almost all).
+    # Create ordered peer aspirations.
     peer_order = {"Almost none (<10%)": 0, "About 25%": 1, "About half (50%)": 2,
                   "About 75%": 3, "Almost all (>90%)": 4}
     peers = df["peers_aspiration_college"]
@@ -141,13 +126,11 @@ def clean_data(input_path, output_dir):
             "Unexpected peers_aspiration_college label; update peer_order.")
     df["peers_college_ord"] = peers.map(peer_order).astype("Int64")
 
-    # Marital status at 17 is 98% 'Never married'; collapse to married vs. not.
     marstat = df["marstat_age17"]
     require(marstat.dropna().isin(["Never married", "Married", "Separated", "Divorced"]).all(),
             "Unexpected marstat_age17 label; review before collapsing.")
     df["married_age17"] = (marstat == "Married").astype("Int64").where(marstat.notna())
 
-    # Preserve missing predictors. Fit imputers/encoders inside training folds later.
     unemployment = df.loc[df["compcoll_age25"].notna()
                           & df["prop_unemployed"].notna()].copy()
     paths = [output_dir / "nlsy97_cleaned.csv",

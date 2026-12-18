@@ -1,20 +1,3 @@
-"""Question 1: random forest for college completion by 25.
-
-Uses the same data, predictors, imputation and cross-validation folds
-(cv_folds.csv) as the lasso logistic regression, so the two are comparable.
-Run q1_logistic_college_completion.py first, then, from the project root:
-    python "Part 1 (Renuka & Navya)/q1_random_forest_college_completion.py"
-
-Outputs (in random_forest_output/):
-    model_performance.csv          random forest vs. lasso on identical folds
-    tuning.csv                     settings chosen in each fold
-    cv_predictions.csv             out-of-fold predicted probabilities
-    importance.csv                 permutation importance on held-out folds
-    fig1_importance.png            what the forest relies on (variables and groups)
-    fig2_partial_dependence.png    shape of the key effects, forest vs. lasso
-    fig3_model_comparison.png      ROC and calibration, forest vs. lasso
-    rf_summary.txt                 written summary
-"""
 from itertools import product
 
 import matplotlib.pyplot as plt
@@ -28,7 +11,7 @@ import q1_logistic_college_completion as q1
 
 OUT = q1.SCRIPT_DIR / "random_forest_output"
 LASSO = "Lasso logistic regression (CV-tuned)"
-GRID = list(product([1, 5, 15], ["sqrt", 0.33]))  # min leaf size, features per split
+GRID = list(product([1, 5, 15], ["sqrt", 0.33]))
 N_TREES, N_REPEATS = 500, 10
 PREDICTORS = q1.CONTINUOUS + q1.BINARY + list(q1.CATEGORICAL)
 
@@ -64,7 +47,7 @@ def make_pipe(flags, leaf, features, oob=False):
 
 
 def tune(X, y, flags):
-    """Pick settings by out-of-bag log loss, using the training data only."""
+    # Choose settings with out-of-bag loss.
     scores = []
     for leaf, features in GRID:
         pipe = make_pipe(flags, leaf, features, oob=True).fit(X, y)
@@ -74,7 +57,7 @@ def tune(X, y, flags):
 
 
 def permutation_drop(pipe, X, y, columns):
-    """Mean drop in AUC when the given columns are shuffled together."""
+    # Measure the AUC drop after shuffling.
     rng = np.random.default_rng(q1.SEED)
     base = roc_auc_score(y, pipe.predict_proba(X)[:, 1])
     drops = []
@@ -180,7 +163,7 @@ def main():
         tuning.append({"fold": k, "min_samples_leaf": leaf,
                        "max_features": features, "oob_log_loss": oob})
         pipe = make_pipe(flags, leaf, features).fit(X_tr, y_tr)
-        pipe["model"].n_jobs = 1  # much faster for many small predictions
+        pipe["model"].n_jobs = 1
         pred[test] = pipe.predict_proba(X_te)[:, 1]
         for var in PREDICTORS:
             drops.append(("variable", var, k, permutation_drop(pipe, X_te, y_te, [var])))
@@ -208,11 +191,11 @@ def main():
     perf = pd.DataFrame(rows)
     perf.round(4).to_csv(OUT / "model_performance.csv", index=False)
 
-    # Full-data fits, used only to draw the effect shapes.
+    # Fit models for the plots.
     _, leaf, features = tune(df[PREDICTORS], y, flags)
     forest = make_pipe(flags, leaf, features).fit(df[PREDICTORS], y)
     forest["model"].n_jobs = 1
-    strength = 3.162  # median CV-chosen penalty, from q1_summary.txt
+    strength = 3.162
     linear = Pipeline([("prep", q1.make_preprocessor(PREDICTORS, flags)),
                        ("model", q1.lasso_at(strength, q1.SEED))]).fit(df[PREDICTORS], y)
 

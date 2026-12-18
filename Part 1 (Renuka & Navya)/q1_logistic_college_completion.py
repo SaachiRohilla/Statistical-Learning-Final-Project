@@ -1,28 +1,3 @@
-"""Question 1: which characteristics separate people who complete college by 25?
-
-Question 1: logistic regression with a lasso penalty,
-evaluated with 5-fold cross-validation, plus an odds-ratio model for
-interpretation. The fold assignment is saved so the random forest model
-is evaluated on exactly the same folds.
-
-Input: cleaned/nlsy97_cleaned.csv (made by clean_nlsy97.py).
-Run from the project root:
-    .venv/bin/python "Part 1 (Renuka & Navya)/q1_logistic_college_completion.py"
-
-Shared output (next to this script, used by both Q1 models):
-    cv_folds.csv                  id -> fold (1-5); also used by the random forest model
-
-Outputs (in lasso_logistic_output/ next to this script):
-    cv_predictions.csv            out-of-fold predicted probabilities
-    model_performance.csv         cross-validated AUC, log loss, Brier, accuracy
-    predictor_blocks.csv          CV AUC as groups of predictors are added
-    odds_ratios.csv               odds ratios (imputed and complete-case) + lasso coefficients
-    fig1_completion_rates.png     completion rate by key characteristics
-    fig2_odds_ratios.png          adjusted odds ratios with 95% CIs
-    fig3_model_performance.png    ROC by predictor block, calibration
-    q1_summary.txt                written summary of the results
-"""
-
 import argparse
 import inspect
 import warnings
@@ -50,22 +25,16 @@ OUTCOME = "compcoll_age25"
 SEED = 486
 N_FOLDS = 5
 
-# Predictors, all measured at age 17 or earlier. Employment columns, id, dob
-# and total_weeks are excluded (see cleaned/cleaning_notes.md).
+# Predictor groups
 CONTINUOUS = ["age97", "father_educ_years", "mother_educ_years", "log_parinc",
               "sibsz", "asvab_mv_pct", "grades8th", "gpa", "peers_college_ord",
               "delinq", "res_children_age17"]
 BINARY = ["intact", "hsprog", "tchgood", "schsafe", "married_age17"]
-# Categorical column -> reference level (odds ratios are relative to it).
 CATEGORICAL = {"sex": "M", "race": "Non-Black / Non-Hispanic",
                "region_age17": "South", "urban_rural_age17": "Urban"}
-# Columns missing for more than this share get a 0/1 "was missing" column;
-# rarer gaps are only imputed (a handful of cases cannot support a coefficient).
 INDICATOR_THRESHOLD = 0.01
-# Lasso penalty strengths searched (alpha = 1/C; larger = more coefficients set to zero).
 PENALTY_GRID = np.logspace(-2, 3, 31)
 
-# Cumulative predictor blocks: how much does each group add?
 BLOCKS = [
     ("Demographics", ["sex", "race", "age97"]),
     ("+ Family background", ["father_educ_years", "mother_educ_years", "log_parinc",
@@ -105,28 +74,23 @@ LABELS = {
     "urban_rural_age17_Missing": "Urban/rural missing (vs. urban)",
 }
 
-# Static report figures: light surface, reference categorical palette.
 INK, INK_2, GRID = "#191919", "#666666", "#e6e6e6"
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 
 
-# --------------------------------------------------------------------------
-# scikit-learn compatibility: 1.10 replaced C/penalty with alpha/l1_ratio.
-# --------------------------------------------------------------------------
+# Support old and new sklearn versions.
 NEW_API = "alpha" in inspect.signature(LogisticRegression).parameters
 
 
 def plain_logistic():
-    """Unpenalized logistic regression."""
     if NEW_API:
         return LogisticRegression(alpha=0.0, max_iter=5000)
     return LogisticRegression(penalty=None, max_iter=5000)
 
 
 def lasso_logistic_cv(seed):
-    """Lasso logistic regression, penalty tuned by inner 5-fold CV on log loss."""
     inner = StratifiedKFold(N_FOLDS, shuffle=True, random_state=seed + 1)
-    strengths = PENALTY_GRID  # alpha = 1 / C
+    strengths = PENALTY_GRID
     if NEW_API:
         return LogisticRegressionCV(alphas=strengths, l1_ratios=(1.0,), cv=inner,
                                     solver="saga", scoring="neg_log_loss",
@@ -150,9 +114,6 @@ def chosen_strength(model):
     return float(1 / np.ravel(model.C_)[0])
 
 
-# --------------------------------------------------------------------------
-# Data and preprocessing
-# --------------------------------------------------------------------------
 def load(path):
     df = pd.read_csv(path)
     required = {"id", OUTCOME, "parinc", *CONTINUOUS, *BINARY, *CATEGORICAL} - {"log_parinc"}
@@ -161,7 +122,6 @@ def load(path):
         raise ValueError(f"Missing columns {missing}; run clean_nlsy97.py first.")
     if df[OUTCOME].isna().any() or not df[OUTCOME].isin([0, 1]).all():
         raise ValueError(f"{OUTCOME} must be observed and coded 0/1.")
-    # Income is right-skewed (max ~$425k, 63 zeros); log1p keeps the zeros.
     df["log_parinc"] = np.log1p(df["parinc"])
     for column in CATEGORICAL:
         df[column] = df[column].astype(object).where(df[column].notna(), np.nan)
@@ -173,7 +133,6 @@ def indicator_columns(df, columns):
 
 
 def make_preprocessor(columns, indicator_cols, scale=True):
-    """Impute, flag missingness and encode; fitted inside each training fold."""
     cont = [c for c in CONTINUOUS if c in columns]
     binary = [c for c in BINARY if c in columns]
     cats = [c for c in CATEGORICAL if c in columns]
@@ -198,9 +157,7 @@ def clean_name(name):
     return name.replace("missingindicator_", "missing_")
 
 
-# --------------------------------------------------------------------------
 # Cross-validation
-# --------------------------------------------------------------------------
 def make_folds(df, seed):
     folds = np.zeros(len(df), dtype=int)
     splitter = StratifiedKFold(N_FOLDS, shuffle=True, random_state=seed)
@@ -210,7 +167,6 @@ def make_folds(df, seed):
 
 
 def cross_validate(df, folds, columns, indicator_cols, model_factory):
-    """Out-of-fold probabilities; every preprocessing step is fit on training folds only."""
     pred = pd.Series(np.nan, index=df.index)
     strengths = []
     for k in range(1, N_FOLDS + 1):
@@ -218,7 +174,7 @@ def cross_validate(df, folds, columns, indicator_cols, model_factory):
         pipe = Pipeline([("prep", make_preprocessor(columns, indicator_cols)),
                          ("model", model_factory())])
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)  # unseen-category notice
+            warnings.simplefilter("ignore", category=UserWarning)
             pipe.fit(df.loc[train, columns], df.loc[train, OUTCOME])
             pred[test] = pipe.predict_proba(df.loc[test, columns])[:, 1]
         if isinstance(pipe["model"], LogisticRegressionCV):
@@ -237,12 +193,8 @@ def fold_metrics(y, p, folds):
     return table.mean(), table.std(ddof=1)
 
 
-# --------------------------------------------------------------------------
-# Odds ratios for interpretation
-# --------------------------------------------------------------------------
+# Odds ratios
 def standardize(df):
-    """Scale continuous predictors by their observed full-sample mean and SD, so both
-    the imputed and complete-case odds ratios are 'per 1 SD' on the same scale."""
     out = df.copy()
     for c in CONTINUOUS:
         out[c] = (out[c] - out[c].mean()) / out[c].std()
@@ -262,9 +214,7 @@ def logit_table(df, columns, indicator_cols):
                          "p": fit.pvalues}).drop(index="const"), int(fit.nobs)
 
 
-# --------------------------------------------------------------------------
 # Figures
-# --------------------------------------------------------------------------
 def style_axes(ax):
     ax.spines[["top", "right"]].set_visible(False)
     ax.spines[["left", "bottom"]].set_color(GRID)
@@ -402,9 +352,8 @@ def fig_performance(y, block_preds, final_pred, path):
     plt.close(fig)
 
 
-# --------------------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="College completion analysis")
     parser.add_argument("--input", type=Path, default=PROJECT_DIR / "cleaned" / "nlsy97_cleaned.csv")
     parser.add_argument("--output-dir", type=Path, default=SCRIPT_DIR / "lasso_logistic_output")
     parser.add_argument("--seed", type=int, default=SEED)
@@ -419,7 +368,7 @@ def main():
     folds = make_folds(df, args.seed)
     pd.DataFrame({"id": df["id"], "fold": folds}).to_csv(SCRIPT_DIR / "cv_folds.csv", index=False)
 
-    # 1. Model comparison on identical outer folds.
+    # Compare models.
     base = pd.Series(np.nan, index=df.index)
     for k in range(1, N_FOLDS + 1):
         base[folds == k] = y[folds != k].mean()
@@ -439,7 +388,7 @@ def main():
                   **{n: p for n, p in preds.items() if not n.startswith("Baseline")}}
                  ).to_csv(out / "cv_predictions.csv", index=False)
 
-    # 2. What does each group of predictors add?
+    # Add predictor groups.
     block_preds, used, block_rows = {}, [], []
     for name, cols in BLOCKS:
         used = used + cols
@@ -452,8 +401,7 @@ def main():
     blocks = pd.DataFrame(block_rows)
     blocks.round(4).to_csv(out / "predictor_blocks.csv", index=False)
 
-    # 3. Interpretation: lasso on all data at the median CV-chosen strength,
-    #    and unpenalized odds ratios (imputed and complete-case).
+    # Fit the final models.
     strength = float(np.median(fold_strengths))
     lasso = Pipeline([("prep", make_preprocessor(predictors, flags)),
                       ("model", lasso_at(strength, args.seed))])
@@ -472,14 +420,13 @@ def main():
     table.insert(0, "label", [LABELS.get(i, i) for i in table.index])
     table.round(4).to_csv(out / "odds_ratios.csv", index_label="term")
 
-    # 4. Figures.
+    # Save figures and results.
     fig_completion_rates(df, out / "fig1_completion_rates.png")
     fig_odds_ratios(table[~table.index.str.startswith("missing_")], n_imp, n_cc,
                     out / "fig2_odds_ratios.png")
     fig_performance(y, block_preds, preds["Lasso logistic regression (CV-tuned)"].to_numpy(),
                     out / "fig3_model_performance.png")
 
-    # 5. Written summary.
     write_summary(out / "q1_summary.txt", df, perf, blocks, table, strength,
                   fold_strengths, n_imp, n_cc, flags)
     print((out / "q1_summary.txt").read_text())
