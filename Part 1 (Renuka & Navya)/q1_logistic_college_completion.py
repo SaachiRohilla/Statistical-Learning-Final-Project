@@ -1,16 +1,16 @@
 """Question 1: which characteristics separate people who complete college by 25?
 
-Interpretable half of Question 1: logistic regression with a lasso penalty,
+Question 1: logistic regression with a lasso penalty,
 evaluated with 5-fold cross-validation, plus an odds-ratio model for
-interpretation. The fold assignment is saved so the flexible-model half
-(random forest / boosting) can be scored on exactly the same folds.
+interpretation. The fold assignment is saved so the random forest model
+is evaluated on exactly the same folds.
 
 Input: cleaned/nlsy97_cleaned.csv (made by clean_nlsy97.py).
 Run from the project root:
     .venv/bin/python "Part 1 (Renuka & Navya)/q1_logistic_college_completion.py"
 
 Shared output (next to this script, used by both Q1 models):
-    cv_folds.csv                  id -> fold (1-5); the other Q1 model must use these folds
+    cv_folds.csv                  id -> fold (1-5); also used by the random forest model
 
 Outputs (in lasso_logistic_output/ next to this script):
     cv_predictions.csv            out-of-fold predicted probabilities
@@ -491,7 +491,7 @@ def write_summary(path, df, perf, blocks, table, strength, fold_strengths, n_imp
     zeroed = main_terms.index[main_terms["lasso_coef"].eq(0)]
     miss = table[table.index.str.startswith("missing_")]
     lines = [
-        "QUESTION 1: WHO COMPLETES COLLEGE BY AGE 25? (logistic regression half)",
+        "QUESTION 1: WHO COMPLETES COLLEGE BY AGE 25? (lasso logistic regression)",
         "=" * 72, "",
         f"Sample: {len(df):,} people; {df[OUTCOME].sum():,} ({df[OUTCOME].mean():.1%}) completed college by 25.",
         f"Complete cases (no missing predictor): {n_cc:,}. Main models keep everyone: missing",
@@ -499,7 +499,7 @@ def write_summary(path, df, perf, blocks, table, strength, fold_strengths, n_imp
         f"is added for predictors missing in >{INDICATOR_THRESHOLD:.0%} of rows ({', '.join(flags)}),",
         "and missing region / urban-rural is its own category.", "",
         f"Cross-validation: {N_FOLDS} stratified folds (seed {SEED}), saved to Part 1 (Renuka & Navya)/cv_folds.csv.",
-        "Use the same folds for the random forest / boosting half so results are comparable.", "",
+        "The random forest model is evaluated on the same folds, so the results are comparable.", "",
         "MODEL PERFORMANCE (mean +/- SD over the 5 held-out folds)",
     ]
     for _, r in perf.iterrows():
@@ -525,7 +525,7 @@ def write_summary(path, df, perf, blocks, table, strength, fold_strengths, n_imp
     lines += ["", "MISSING-VALUE FLAGS (OR for 'was missing' vs. observed, after imputation)"]
     for term, r in miss.iterrows():
         lines.append(f"  {term:<44} OR {r['or_imputed']:.2f} ({r['lo_imputed']:.2f}-{r['hi_imputed']:.2f}), p = {r['p_imputed']:.3f}")
-    lines += ["", "NOTES FOR THE REPORT",
+    lines += ["", "INTERPRETATION AND LIMITATIONS",
               "- These are associations, not causal effects: Question 1 is descriptive/predictive.",
               "- Odds ratios hold all other predictors fixed, so correlated predictors (GPA, ASVAB,",
               "  8th-grade grades; parents' education and income) share credit. The lasso shows which",

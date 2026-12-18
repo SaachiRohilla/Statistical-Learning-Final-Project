@@ -1,4 +1,4 @@
-QUESTION 1: WHO COMPLETES COLLEGE BY AGE 25? (logistic regression half)
+QUESTION 1: WHO COMPLETES COLLEGE BY AGE 25? (lasso logistic regression)
 ========================================================================
 
 Sample: 7,741 people; 1,887 (24.4%) completed college by 25.
@@ -8,7 +8,7 @@ is added for predictors missing in >1% of rows (father_educ_years, mother_educ_y
 and missing region / urban-rural is its own category.
 
 Cross-validation: 5 stratified folds (seed 486), saved to Part 1 (Renuka & Navya)/cv_folds.csv.
-Use the same folds for the random forest / boosting half so results are comparable.
+The random forest model is evaluated on the same folds, so the results are comparable.
 
 MODEL PERFORMANCE (mean +/- SD over the 5 held-out folds)
   Baseline (training-fold completion rate)   AUC 0.500 +/- 0.000   log loss 0.555   Brier 0.184   accuracy 0.756
@@ -54,7 +54,7 @@ MISSING-VALUE FLAGS (OR for 'was missing' vs. observed, after imputation)
   missing_peers_college_ord                    OR 0.54 (0.26-1.13), p = 0.100
   missing_intact                               OR 0.69 (0.35-1.39), p = 0.301
 
-NOTES FOR THE REPORT
+INTERPRETATION AND LIMITATIONS
 - These are associations, not causal effects: Question 1 is descriptive/predictive.
 - Odds ratios hold all other predictors fixed, so correlated predictors (GPA, ASVAB,
   8th-grade grades; parents' education and income) share credit. The lasso shows which
